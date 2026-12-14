@@ -13,6 +13,7 @@ import jwt as pyjwt
 from jwt.algorithms import get_default_algorithms
 from jwt.types import Options
 from jwt.api_jwk import PyJWK
+from jwt.api_jws import PyJWS
 from jwt.api_jwt import PyJWT
 from jwt.exceptions import (
     DecodeError,
@@ -278,6 +279,13 @@ class TestJWT:
                 lambda t=t: jwt.encode(t, "secret", algorithm="HS256"),
             )
 
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_encode_rejects_non_json_float_claim(
+        self, jwt: PyJWT, value: float
+    ) -> None:
+        with pytest.raises(ValueError, match="Out of range float values"):
+            jwt.encode({"score": value}, "secret", algorithm="HS256")
+
     def test_encode_with_non_str_iss(self, jwt: PyJWT) -> None:
         """Regression test for Issue #1039."""
         with pytest.raises(TypeError):
@@ -375,8 +383,10 @@ class TestJWT:
     ) -> None:
         # A structured/None exp/nbf/iat must raise a PyJWTError subclass, not
         # leak the runtime errors int() raises for unconvertible JSON values.
+        # Build the token at the JWS layer: jwt.encode() rejects non-JSON
+        # floats, and this test is about decoding a token that contains one.
         secret = "secret"
-        jwt_message = jwt.encode({claim: value}, secret)
+        jwt_message = PyJWS().encode(json.dumps({claim: value}).encode(), secret)
 
         expected = InvalidIssuedAtError if claim == "iat" else DecodeError
         with pytest.raises(expected) as exc:

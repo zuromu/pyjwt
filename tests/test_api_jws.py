@@ -940,6 +940,13 @@ class TestJWS:
         assert "testheader" in header_obj
         assert header_obj["testheader"] == headers["testheader"]
 
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_encode_rejects_non_json_float_header(
+        self, jws: PyJWS, payload: bytes, value: float
+    ) -> None:
+        with pytest.raises(ValueError, match="Out of range float values"):
+            jws.encode(payload, "secret", headers={"score": value})
+
     def test_encode_with_typ(self, jws: PyJWS) -> None:
         payload = """
         {
