@@ -180,6 +180,25 @@ class TestJWS:
         exception = context.value
         assert str(exception) == "Invalid header string: must be a json object"
 
+    def test_decode_rejects_duplicate_header_member_names(self, jws: PyJWS) -> None:
+        import hashlib
+        import hmac
+
+        secret = "secret"
+        header_b64 = base64url_encode(b'{"alg":"HS256","typ":"JWT","typ":"JWT"}')
+        payload_b64 = base64url_encode(b"hello world")
+        signing_input = b".".join([header_b64, payload_b64])
+        signature = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
+        token = b".".join(
+            [header_b64, payload_b64, base64url_encode(signature)]
+        ).decode()
+
+        with pytest.raises(DecodeError, match="Duplicate member name"):
+            jws.decode(token, secret, algorithms=["HS256"])
+
+        with pytest.raises(DecodeError, match="Duplicate member name"):
+            jws.get_unverified_header(token)
+
     def test_encode_default_algorithm(self, jws: PyJWS, payload: bytes) -> None:
         msg = jws.encode(payload, "secret")
         decoded = jws.decode_complete(msg, "secret", algorithms=["HS256"])

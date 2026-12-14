@@ -26,7 +26,7 @@ from jwt.exceptions import (
     InvalidSubjectError,
     MissingRequiredClaimError,
 )
-from jwt.utils import base64url_decode
+from jwt.utils import base64url_decode, base64url_encode
 from jwt.warnings import RemovedInPyjwt3Warning
 
 from .utils import crypto_required, key_path, utc_timestamp
@@ -207,6 +207,51 @@ class TestJWT:
 
         exception = context.value
         assert str(exception) == "Invalid payload string: must be a json object"
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            b'{"sub":"alice","sub":"mallory"}',
+            b'{"ctx":{"role":"user","role":"admin"}}',
+            rb'{"sub":"alice","su\u0062":"mallory"}',
+        ],
+        ids=["top-level", "nested", "unicode-escaped"],
+    )
+    def test_decode_rejects_duplicate_payload_member_names(
+        self, jwt: PyJWT, payload: bytes
+    ) -> None:
+        import hashlib
+        import hmac
+
+        secret = "secret"
+        header_b64 = base64url_encode(b'{"alg":"HS256","typ":"JWT"}')
+        payload_b64 = base64url_encode(payload)
+        signing_input = b".".join([header_b64, payload_b64])
+        signature = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
+        token = b".".join(
+            [header_b64, payload_b64, base64url_encode(signature)]
+        ).decode()
+
+        with pytest.raises(DecodeError, match="Duplicate member name"):
+            jwt.decode(token, secret, algorithms=["HS256"])
+
+    def test_decode_allows_case_variant_payload_member_names(self, jwt: PyJWT) -> None:
+        import hashlib
+        import hmac
+
+        secret = "secret"
+        header_b64 = base64url_encode(b'{"alg":"HS256","typ":"JWT"}')
+        payload_b64 = base64url_encode(b'{"sub":"alice","Sub":"mallory"}')
+        signing_input = b".".join([header_b64, payload_b64])
+        signature = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
+        token = b".".join(
+            [header_b64, payload_b64, base64url_encode(signature)]
+        ).decode()
+
+        assert jwt.decode(token, secret, algorithms=["HS256"]) == {
+            "sub": "alice",
+            "Sub": "mallory",
+        }
 
     def test_decode_with_invalid_audience_param_throws_exception(
         self, jwt: PyJWT

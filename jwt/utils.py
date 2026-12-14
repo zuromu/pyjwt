@@ -1,7 +1,8 @@
 import base64
 import binascii
+import json
 import re
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 try:
     from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurve
@@ -144,3 +145,22 @@ _SSH_KEY_FORMATS = (
 
 def is_ssh_key(key: bytes) -> bool:
     return key.startswith(_SSH_KEY_FORMATS)
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"Duplicate member name in JSON object: {key!r}")
+        obj[key] = value
+    return obj
+
+
+def json_object_loads(data: Union[bytes, str]) -> Any:
+    """Decode JSON, rejecting objects that repeat a member name.
+
+    RFC 7515 and RFC 7519 require header parameter and claim names to be
+    unique. ``json.loads`` keeps only the last value instead, which lets two
+    parsers in the same system disagree about what a token says.
+    """
+    return json.loads(data, object_pairs_hook=_reject_duplicate_json_keys)
