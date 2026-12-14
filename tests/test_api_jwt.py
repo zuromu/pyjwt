@@ -1110,12 +1110,23 @@ class TestJWT:
                 token, secret, algorithms=["HS256"], options={"require": ["sub"]}
             )
 
+    def test_encode_invalid_int_sub_claim(self, jwt: PyJWT) -> None:
+        payload = {
+            "sub": 1224344,
+        }
+        secret = "your-256-bit-secret"
+
+        with pytest.raises(TypeError):
+            jwt.encode(payload, secret, algorithm="HS256")
+
     def test_decode_invalid_int_sub_claim(self, jwt: PyJWT) -> None:
         payload = {
             "sub": 1224344,
         }
         secret = "your-256-bit-secret"
-        token = jwt.encode(payload, secret, algorithm="HS256")
+        # encode() rejects a non-string sub, but tokens from other issuers can
+        # still carry one, so build this token through the JWS layer.
+        token = jwt._jws.encode(jwt._encode_payload(payload), secret, "HS256")
 
         with pytest.raises(InvalidSubjectError):
             jwt.decode(token, secret, algorithms=["HS256"])
